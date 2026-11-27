@@ -18,14 +18,14 @@ class Visualizer:
         "stop_density": ("면적당 정류소 수", "개/㎢"),
         "stops_per_population": ("생활인구 1만 명당 정류소 수", "개/1만 명"),
     }
-    # 낮은 값은 밝은 주황, 높은 값은 진한 파랑으로 구별합니다.
+    # 낮은 값은 따뜻한 코랄, 높은 값은 선명한 그린으로 구별합니다.
     COLORSCALE = [
-        [0.00, "#fff0c2"],
-        [0.20, "#f9b66d"],
-        [0.40, "#ed765e"],
-        [0.60, "#9a65ac"],
-        [0.80, "#426ab3"],
-        [1.00, "#173a75"],
+        [0.00, "#f28a68"],
+        [0.20, "#f7b879"],
+        [0.40, "#ffe4a8"],
+        [0.60, "#cde98a"],
+        [0.80, "#83c94b"],
+        [1.00, "#16834a"],
     ]
 
     def __init__(self, districts: Mapping[str, Any], bus_stops: Sequence[Any]):
@@ -148,10 +148,11 @@ class Visualizer:
         if selected_district_code is not None:
             selected_name = df.loc[df["district_code"] == selected_district_code, "district_name"].iloc[0]
         fig.update_layout(
-            title=f"{selected_name or '서울시 자치구별'} {label}",
-            margin=dict(l=0, r=0, t=55, b=0),
-            height=680,
-            paper_bgcolor="rgba(0,0,0,0)",
+            title="",
+            margin=dict(l=0, r=0, t=8, b=0),
+            height=520,
+            paper_bgcolor="#ffffff",
+            plot_bgcolor="#ffffff",
             clickmode="event+select",
             uirevision=f"{metric}-{selected_district_code or 'seoul'}",
         )
@@ -184,13 +185,17 @@ class Visualizer:
         )
 
         fig.update_layout(
-            title="자치구별 종합 형평성 점수 비교",
+            title="",
             xaxis_title="형평성 점수 (점)",
-            yaxis_title="자치구",
+            yaxis_title="",
             template="plotly_white",
-            height=750,
-            margin=dict(l=80, r=20, t=50, b=40),
-            yaxis=dict(tickfont=dict(size=11), dtick=1)
+            height=650,
+            margin=dict(l=70, r=22, t=12, b=42),
+            font=dict(family="Arial, sans-serif", color="#234332", size=12),
+            xaxis=dict(showgrid=True, gridcolor="#edf2e9", zeroline=False, range=[0, 100]),
+            yaxis=dict(tickfont=dict(size=11, color="#385846"), dtick=1, showgrid=False),
+            paper_bgcolor="#ffffff",
+            plot_bgcolor="#ffffff",
         )
         return fig
 
@@ -217,7 +222,7 @@ class Visualizer:
         fig.update_traces(
             textposition="top center",
             textfont=dict(size=10),
-            marker=dict(size=9, color="#64748B", opacity=0.8),
+            marker=dict(size=10, color="#16834a", opacity=0.82, line=dict(width=1, color="#ffffff")),
             selector=dict(mode="markers+text")
         )
 
@@ -238,8 +243,56 @@ class Visualizer:
 
         fig.update_layout(
             template="plotly_white",
-            height=600,
-            margin=dict(l=50, r=20, t=50, b=50),
+            height=650,
+            margin=dict(l=55, r=22, t=12, b=48),
+            font=dict(family="Arial, sans-serif", color="#234332", size=12),
+            xaxis=dict(showgrid=True, gridcolor="#edf2e9", zeroline=False),
+            yaxis=dict(showgrid=True, gridcolor="#edf2e9", zeroline=False),
+            paper_bgcolor="#ffffff",
+            plot_bgcolor="#ffffff",
             showlegend=False
         )
         return fig
+    def create_street_map(self, selected_district_code=None, focus=None, selected_stop_id=None):
+        """OSM 지도: 선택 구 확대 및 해당 구의 정류소만 표시."""
+        import folium
+        import html
+        selected = self.districts.get(str(selected_district_code))
+        center = [37.5665, 126.9780]
+        zoom = 11
+        if selected is not None:
+            point = selected.geometry.representative_point()
+            center = list(focus) if focus is not None else [point.y, point.x]
+            zoom = 17
+        m = folium.Map(location=center, zoom_start=zoom,
+                       tiles='OpenStreetMap', control_scale=True)
+        for row in self.prepare_map_data().itertuples(index=False):
+            p = row.geometry.representative_point()
+            folium.Marker([p.y, p.x], icon=folium.DivIcon(
+                icon_size=(90, 24), icon_anchor=(45, 12),
+                html=f'<div style="text-align:center;pointer-events:none;font:bold 14px sans-serif;color:#111;text-shadow:0 0 4px white,0 0 4px white;white-space:nowrap">{html.escape(row.district_name)}</div>'
+            ), interactive=False, keyboard=False).add_to(m)
+        if selected is not None:
+            # SVG: 녹색 표지판, 흰색 버스, 기둥과 받침대.
+            icon = """<svg xmlns="http://www.w3.org/2000/svg" width="30" height="43" viewBox="0 0 30 43"><ellipse cx="15" cy="40" rx="8" ry="2.5" fill="#064526"/><path d="M15 25V40" stroke="#064526" stroke-width="4"/><rect x="2" y="1" width="26" height="29" rx="6" fill="#064526"/><rect x="8" y="5" width="14" height="19" rx="4" fill="white"/><rect x="10" y="8" width="10" height="7" rx="1" fill="#064526"/><circle cx="11" cy="19" r="1.5" fill="#064526"/><circle cx="19" cy="19" r="1.5" fill="#064526"/><path d="M10 23v3M20 23v3" stroke="white" stroke-width="3"/></svg>"""
+            for stop in self.bus_stops:
+                if str(stop.district_code) != str(selected_district_code):
+                    continue
+                highlighted = selected_stop_id is not None and str(stop.stop_id) == str(selected_stop_id)
+                if highlighted:
+                    folium.CircleMarker([stop.latitude, stop.longitude], radius=19, color="#e08b00", weight=4, fill=True, fill_opacity=0.25).add_to(m)
+                folium.Marker([stop.latitude, stop.longitude],
+                    icon=folium.DivIcon(html=icon.replace("#064526", "#b66b00") if highlighted else icon, icon_size=(30,43), icon_anchor=(15,41), class_name='bus-stop-icon'),
+                    tooltip=html.escape(str(stop.stop_name)),
+                    popup=folium.Popup(f'{html.escape(str(stop.stop_name))}<br>ID: {html.escape(str(stop.stop_id))}', max_width=250, show=highlighted)
+                ).add_to(m)
+        return m
+
+    def district_at(self, latitude, longitude):
+        """클릭 좌표가 포함된 실제 자치구 경계를 찾아 코드 반환."""
+        from shapely.geometry import Point
+        p = Point(float(longitude), float(latitude))
+        for code, district in self.districts.items():
+            if district.geometry.covers(p):
+                return str(code)
+        return None
