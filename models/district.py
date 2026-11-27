@@ -5,7 +5,6 @@ README의 계산 메서드 세 가지는 분석 담당자(D)와 연결할 작업
 """
 
 from dataclasses import dataclass
-from math import isfinite
 from typing import Any
 
 
@@ -22,28 +21,7 @@ class District:
     geometry: Any = None
     population_date: str = ""
 
-    def __post_init__(self) -> None:
-        if not isinstance(self.district_name, str) or not self.district_name.strip():
-            raise ValueError("district_name은 비어 있지 않은 문자열이어야 합니다.")
-        if not isinstance(self.district_code, str):
-            raise ValueError("district_code는 문자열이어야 합니다.")
-        if not isinstance(self.population_date, str):
-            raise ValueError("population_date는 문자열이어야 합니다.")
-        for name, value, permit_none in (
-            ("area", self.area, False),
-            ("population", self.population, True),
-            ("living_population", self.living_population, False),
-        ):
-            if permit_none and value is None:
-                continue
-            if isinstance(value, bool) or not isinstance(value, (int, float)):
-                raise ValueError(f"{name}는 숫자여야 합니다.")
-            if not isfinite(value) or value < 0 or (name == "area" and value == 0):
-                raise ValueError(f"{name}는 유효한 음이 아닌 값이어야 합니다(면적은 양수).")
-        if isinstance(self.bus_stop_count, bool) or not isinstance(self.bus_stop_count, int) or self.bus_stop_count < 0:
-            raise ValueError("bus_stop_count는 음이 아닌 정수여야 합니다.")
-
-    #면적당 버스정류장 수 
+    #면적당 버스정류장 수
     def calculate_stop_density(self) -> float:
         """면적 1km²당 버스정류장 수를 계산합니다."""
         return self.bus_stop_count / self.area
@@ -70,7 +48,7 @@ class District:
 
         return (value - min_value) / (max_value - min_value) * 100
 
-    
+
 
     #상대적인 형평성을 계산(0에서 100 사이)
     def calculate_equity_score(self, density_min: float, density_max: float, population_min: float, population_max: float) -> float:
@@ -82,4 +60,3 @@ class District:
         population_score = self.normalize(population, population_min, population_max)
 
         return density_score * 0.5 + population_score * 0.5
-    
